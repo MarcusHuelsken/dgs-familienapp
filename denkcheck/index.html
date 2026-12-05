@@ -87,7 +87,7 @@ function modeResults(group,mode){
 function pieceState(group){
  group.puzzle??={earned:[],placed:[]};
  const puzzle=group.puzzle;
- Object.keys(wordModes).forEach((mode,row)=>{
+ Object.keys(puzzleModes).forEach((mode,row)=>{
   const results=modeResults(group,mode);
   for(let col=0;col<5;col++){
    const index=row*5+col;
@@ -116,14 +116,14 @@ function puzzleList(){
  data.groups.forEach((group,i)=>{
   const puzzle=pieceState(group);
   const b=button('',()=>{groupIndex=i;selectedPiece=null;open('board');},list,'tile');
-  el('span','🧩 Gruppe '+(i+1),b);
+  el('span','🧩 '+groupName(i),b);
   el('small',puzzle.earned.length+' von 25 Teilen gesammelt',b);
  });
 }
 function puzzleView(){
  const group=data.groups[groupIndex];
  if(!group){open('puzzle');return;}
- title('Puzzle · Gruppe '+(groupIndex+1));
+ title('Puzzle · '+groupName(groupIndex));
  const puzzle=pieceState(group);
  const photo=Object.hasOwn(group,'photo')?group.photo:defaultPhoto;
  const remaining=puzzle.earned.filter(i=>!puzzle.placed.includes(i)).sort((a,b)=>(a*13)%25-(b*13)%25);
@@ -157,7 +157,7 @@ function puzzleView(){
    const piece=button('',()=>{
     selectedPiece=i;mark(tray,piece);status.textContent='Wähle jetzt einen freien Platz im Puzzle.';
    },tray);
-   piece.setAttribute('aria-label','Puzzleteil '+(n+1)+' · '+Object.values(wordModes)[Math.floor(i/5)]);
+   piece.setAttribute('aria-label','Puzzleteil '+(n+1)+' · '+Object.values(puzzleModes)[Math.floor(i/5)]);
    piece.setAttribute('aria-pressed',String(selectedPiece===i));
    drawPiece(piece,i,photo);
   });
@@ -172,7 +172,7 @@ function puzzlePhotoSettings(){
  title('Puzzlebild');
  if(!data.groups.length){el('p','Legt zuerst eine Lernwortgruppe an.');button('Zu den Lernwortgruppen',()=>open('groups'));return;}
  const select=el('select','',el('label','Wörtergruppe'));
- data.groups.forEach((group,i)=>{const option=el('option','Gruppe '+(i+1),select);option.value=i;});
+ data.groups.forEach((group,i)=>{const option=el('option',groupName(i),select);option.value=i;});
  select.value=groupIndex;
  select.onchange=()=>{groupIndex=Number(select.value);open('photo');};
  const group=data.groups[groupIndex];
@@ -212,18 +212,21 @@ const activities=[
  {label:'📚 Lernwörter',hint:'Wörter in Zehnergruppen üben',view:'words'},
  {label:'🧩 Mein Puzzle',hint:'Gesammelte Teile einsetzen',view:'puzzle'}
 ];
-const wordModes={
+const puzzleModes={
  lesen:'Lesen', luecke:'Lückentext', stellen:'Schwierige Stellen', diktat:'Diktat', merken:'Anschauen und zudecken'
 };
+const wordModes={...puzzleModes,artikel:'Artikeltest'};
+const articles=['der','die','das','-'];
+const groupName=(i)=>data.groups[i]?.name||'Gruppe '+(i+1);
 let groupIndex=0, wordIndex=0, wordShown=true, wordMode='lesen';
 let exerciseWords=[];
 function chooseWordMode(){
  const group=data.groups[groupIndex];
- title('Gruppe '+(groupIndex+1));
+ title(groupName(groupIndex));
  const tiles=el('div','',panel,'tiles');
- const hints={lesen:'Wörter laut lesen',luecke:'Fehlendes Wort im Satz ergänzen',stellen:'Fehlende Buchstaben antippen',diktat:'Hören, schreiben und prüfen',merken:'Aus dem Kopf auf Papier schreiben'};
+ const hints={artikel:'der, die, das oder kein Artikel',lesen:'Wörter laut lesen',luecke:'Fehlendes Wort im Satz ergänzen',stellen:'Fehlende Buchstaben antippen',diktat:'Hören, schreiben und prüfen',merken:'Aus dem Kopf auf Papier schreiben'};
  for(const [id,label] of Object.entries(wordModes)){
-  const available=group.words.filter(word=>id==='luecke'?group.cards?.find(c=>c.word===word)?.sentence:id==='stellen'?maskFor(group,word):true);
+  const available=group.words.filter(word=>id==='luecke'?group.cards?.find(c=>c.word===word)?.sentence:id==='artikel'?group.cards?.some(c=>c.word===word&&c.article):true);
   const tile=button('',()=>{
    wordMode=id;
    exerciseWords=[...available];
@@ -235,7 +238,7 @@ function chooseWordMode(){
    wordShown=true;
    open('practice');
   },tiles,'tile');
-  el('span',label,tile);el('small',available.length?hints[id]:id==='luecke'?'Erst einen Lückensatz im Elternbereich eintragen':'Erst eine schwierige Stelle eintragen',tile);
+  el('span',label,tile);el('small',available.length?hints[id]:id==='luecke'?'Erst einen Lückensatz im Elternbereich eintragen':'Erst Artikel im Elternbereich eintragen',tile);
   const results=modeResults(group,id);
   const states=available.map(word=>Object.hasOwn(results,word)?results[word]:'');
   const done=states.filter(result=>result==='solo').length;
@@ -297,17 +300,20 @@ function clozeExercise(group,word,sentence){
  const pick=()=>alternatives.splice(Math.floor(Math.random()*alternatives.length),1)[0];
  const choices=[pick(),pick()];
  choices.splice(Math.floor(Math.random()*3),0,word);
+ answerChoices(group,word,word,choices);
+}
+function answerChoices(group,word,solution,choices){
  const row=el('div','',panel,'row');
  for(const choice of choices){
   button(choice,()=>{
-   const correct=choice===word;
+   const correct=choice===solution;
    const earned=markWord(group,word,correct?'solo':'repeat');
    for(const option of row.querySelectorAll('button')){
     option.disabled=true;
-    if(option.textContent===word)option.classList.add('word-pass');
+    if(option.textContent===solution)option.classList.add('word-pass');
     else if(option.textContent===choice)option.classList.add('word-retry');
    }
-   const feedback=correct?(earned?'Richtig! 🧩 Ein Puzzleteil für dich.':'Richtig!'):'Hier passt: '+word+'.';
+   const feedback=correct?(earned?'Richtig! 🧩 Ein Puzzleteil für dich.':'Richtig!'):'Hier passt: '+(solution==='-'?'kein Artikel':solution)+'.';
    el('p',feedback,panel,'result').setAttribute('role','status');
    button('Weiter',nextWord,panel,'primary').focus();
   },row);
@@ -373,20 +379,20 @@ function wordsView(){
  const list=el('div','',panel,'tiles');
  data.groups.forEach((group,i)=>{
   const b=button('',()=>{groupIndex=i;open('wordModes');},list,'tile');
-  el('span','Gruppe '+(i+1),b);
+  el('span',groupName(i),b);
   el('small',new Set([...Object.keys(group.results),...Object.values(group.byMode||{}).flatMap(Object.keys)]).size+' von 10 schon geübt',b);
  });
  button('Gruppen verwalten',()=>open('groups'));
 }
 function groupEditor(){
  title('Lernwortgruppen');
- el('p','Gebt pro Zeile ein Lernwort ein. Optional könnt ihr einen Lückensatz und eine schwierige Stelle hinzufügen.');
- el('p','Beispiel: plötzlich | Es regnet ___. | plö__lich');
- el('small','Ohne eigene Vorgabe schlägt die App eine Buchstabenlücke vor.');
- el('small','Für nur eine schwierige Stelle lasst ihr das Feld für den Satz leer: plötzlich | | plö__lich. Jeder Unterstrich steht für einen fehlenden Buchstaben.');
+ el('p','Format pro Zeile: Wort | Artikel | Satz | Lücke');
+ el('p','Hund | der | Der ___ bellt. | Hun_');
+ el('p','plötzlich | - | Es regnet ___. | plö__lich');
+ el('small','Artikel: der, die, das oder - für keinen Artikel. Satz und Buchstabenlücke sind optional. Lasst die jeweiligen Felder leer.');
  for(const [i,group] of data.groups.entries()){
   const box=el('fieldset','');
-  el('legend','Gruppe '+(i+1),box);
+  el('legend',groupName(i),box);
   el('p',group.words.join(' · '),box,'word-list');
   button('Puzzlebild auswählen',()=>{groupIndex=i;open('photo');},box);
   const editor=el('details','',box);
@@ -399,11 +405,14 @@ function groupEditor(){
  button('Zu Lernwörter',()=>open('words'),el('nav',''));
 }
 function groupForm(parent,index){
+ const name=el('input','',el('label','Gruppenname (optional)',parent),'answer-input');
+ name.type='text';
+ name.value=data.groups[index]?.name||'';
  const area=el('textarea','',el('label','Zehn Lernwörter',parent));
  area.rows=10;
  if(index!==null)area.value=data.groups[index].words.map(word=>{
   const card=data.groups[index].cards?.find(c=>c.word===word);
-  return card&&(card.sentence||card.mask)?[word,card.sentence,normalizeMask(card.mask||'')].join(' | '):word;
+  return wordRow(card||{word});
  }).join('\n');
  const error=el('p','',parent);
  error.className='form-error';
@@ -411,18 +420,28 @@ function groupForm(parent,index){
  button('Gruppe speichern',()=>{
   try{
    const cards=parseCards(area.value);
-   if(index===null)data.groups.push(makeGroup(cards));
-   else data.groups[index]=makeGroup(cards,data.groups[index]);
+   if(index===null)data.groups.push(makeGroup(cards,undefined,name.value.trim()));
+   else data.groups[index]=makeGroup(cards,data.groups[index],name.value.trim());
   }catch(problem){error.textContent=problem.message;return;}
   save();open('groups');
  },parent,'primary');
 }
+function wordRow({word,article,sentence='',mask=''}){
+ if(article)return [word,article,sentence,mask].join(' | ');
+ return sentence||mask?[word,sentence,mask].join(' | '):word;
+}
 function parseCards(text){
   const rows=text.split(/\r?\n/).map(line=>line.trim().normalize('NFC')).filter(Boolean);
   const parts=rows.map(line=>line.split('|').map(field=>field.trim()));
-  const cards=parts.map(([word,sentence='',mask=''])=>({word,sentence,mask:normalizeMask(mask)}));
+  const cards=parts.map(([word,...fields])=>{
+   const usesArticle=fields.length===3||articles.includes(fields[0]);
+   const article=usesArticle?fields.shift():'';
+   const [sentence='',mask='']=fields;
+   if(article&&!articles.includes(article))throw new Error('Ungültiger Artikel bei „'+word+'“.');
+   return {word,article,sentence,mask:normalizeMask(mask)};
+  });
   const words=cards.map(card=>card.word);
-  if(words.length!==10||new Set(words.map(w=>w.toLocaleLowerCase('de'))).size!==10||words.some(w=>!w||/\s/.test(w))||parts.some(p=>p.length>3)){
+  if(words.length!==10||new Set(words.map(w=>w.toLocaleLowerCase('de'))).size!==10||words.some(w=>!w||/\s/.test(w))||parts.some(p=>p.length>4)){
    throw new Error('Bitte genau zehn verschiedene Wörter eingeben, eines pro Zeile.');
   }
   for(const {word,sentence,mask} of cards){
@@ -438,12 +457,18 @@ function parseCards(text){
   }
  return cards;
 }
-function makeGroup(cards,previous){
+function makeGroup(cards,previous,name=previous?.name||''){
  const words=cards.map(card=>card.word);
  const keep=results=>Object.fromEntries(words.filter(w=>Object.hasOwn(results,w)).map(w=>[w,results[w]]));
+ const byMode=Object.fromEntries(Object.entries(previous?.byMode||{}).map(([mode,results])=>[mode,keep(results)]));
+ if(byMode.artikel){
+  for(const card of cards){
+   if(card.article!==previous.cards?.find(old=>old.word===card.word)?.article)delete byMode.artikel[card.word];
+  }
+ }
  const samePairs=previous?.words.every((word,i)=>word===words[i]);
- return {words,cards,results:keep(previous?.results||{}),
-  byMode:Object.fromEntries(Object.entries(previous?.byMode||{}).map(([mode,results])=>[mode,keep(results)])),
+ return {name,words,cards,results:keep(previous?.results||{}),
+  byMode,
   puzzle:samePairs?previous.puzzle:undefined,
   ...(previous&&Object.hasOwn(previous,'photo')?{photo:previous.photo}:{})};
 }
@@ -453,37 +478,39 @@ function configuration(){
  el('small','Wortgruppen und gewählte Puzzlebilder sind nach dem Upload öffentlich im GitHub-Repository. Lernfortschritt bleibt auf diesem Gerät.');
  const output=el('textarea','',el('label','Konfiguration'));
  function wordRows(cards){
-  return cards.map(({word,sentence,mask})=>sentence||mask?[word,sentence||'',mask||''].join(' | '):word);
+  return cards.map(wordRow);
  }
- output.value=JSON.stringify({version:2,groups:data.groups.map(group=>({
+ output.value=JSON.stringify({version:3,groups:data.groups.map(group=>({
+  name:group.name||'',
   rows:wordRows(group.words.map(word=>group.cards?.find(card=>card.word===word)||{word})),
   photo:Object.hasOwn(group,'photo')?group.photo:defaultPhoto
  }))},null,2);
  const status=el('p','');
  status.setAttribute('role','status');
  function readConfig(value){
-  if(![1,2].includes(value?.version)||!Array.isArray(value.groups))throw new Error('Das Dateiformat ist ungültig.');
+  if(![1,2,3].includes(value?.version)||!Array.isArray(value.groups))throw new Error('Das Dateiformat ist ungültig.');
   return value.groups.map(entry=>{
    const rows=value.version===1?entry:entry?.rows;
    if(!Array.isArray(rows)||rows.some(row=>typeof row!=='string'))throw new Error('Jede Gruppe braucht zehn Wortzeilen.');
    const cards=parseCards(rows.join('\n'));
    if(value.version===1)return {cards};
+   const name=typeof entry.name==='string'?entry.name.trim():undefined;
    const photo=entry.photo;
-   if(photo===null)return {cards,photo};
+   if(photo===null)return {cards,photo,name};
    if(typeof photo?.url!=='string'||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(photo.url)||
     typeof photo.ratio!=='string'||!/^[1-9][0-9]{0,3}\/[1-9][0-9]{0,3}$/.test(photo.ratio)){
     throw new Error('Ein Puzzlebild hat ein ungültiges Format. Wählt es erneut über „Puzzlebild auswählen“.');
    }
-   return {cards,photo:{url:photo.url,ratio:photo.ratio}};
+   return {cards,name,photo:{url:photo.url,ratio:photo.ratio}};
   });
  }
  function applyConfig(value){
   const parsed=readConfig(value);
   const groups=[...data.groups];
   let added=0;
-  for(const {cards,photo} of parsed){
+  for(const {cards,photo,name} of parsed){
    const i=groups.findIndex(group=>group.words.every((word,index)=>word===cards[index].word));
-   const group=makeGroup(cards,groups[i]);
+   const group=makeGroup(cards,groups[i],name);
    if(photo!==undefined)group.photo=photo;
    if(i<0){groups.push(group);added++;}
    else groups[i]=group;
@@ -518,7 +545,7 @@ function configuration(){
    const groups=readConfig(JSON.parse(output.value));
    if(!groups.length)throw new Error('Legt zuerst eine Lernwortgruppe an.');
    imageCount=groups.filter(group=>group.photo).length;
-   const value={version:2,groups:groups.map(({cards,photo})=>({rows:wordRows(cards),photo:photo??null}))};
+   const value={version:3,groups:groups.map(({cards,photo,name})=>({name:name||'',rows:wordRows(cards),photo:photo??null}))};
    const bytes=new TextEncoder().encode(JSON.stringify(value,null,2)+'\n');
    if(bytes.length>900000)throw new Error('Die Konfiguration ist zu groß. Wählt weniger oder kleinere Puzzlebilder.');
    content=btoa(Array.from(bytes,byte=>String.fromCharCode(byte)).join(''));
@@ -593,7 +620,7 @@ let wordReward=false;
 function practice(){
  const group=data.groups[groupIndex];
  if(!group){open('words');return;}
- title(wordModes[wordMode]+' · Gruppe '+(groupIndex+1));
+ title(wordModes[wordMode]+' · '+groupName(groupIndex));
  if(wordReward){el('p','🧩 Ein Puzzleteil für dich!',panel,'result');wordReward=false;}
  if(wordIndex===exerciseWords.length){
   el('p','Geschafft! Ihr könnt eine andere Übung oder Gruppe wählen.');
@@ -604,7 +631,12 @@ function practice(){
  }
  const word=exerciseWords[wordIndex];
  el('small','Wort '+(wordIndex+1)+' von '+exerciseWords.length);
- if(wordMode==='lesen'){
+ if(wordMode==='artikel'){
+  el('p','Welcher Artikel passt? „-“ bedeutet: kein Artikel.');
+  el('p',word,panel,'word');
+  const card=group.cards.find(item=>item.word===word);
+  answerChoices(group,word,card.article,articles);
+ }else if(wordMode==='lesen'){
   el('p','Lies das Wort laut vor.');
   el('p',word,panel,'word');
   readingMic(word);
@@ -654,7 +686,7 @@ function profile(){
  }
  const words={solo:[],repeat:[]};
  data.groups.forEach((group,i)=>{
-  report.push('','Gruppe '+(i+1));
+  report.push('',groupName(i));
   for(const w of group.words){
    const labels={solo:'selbst geschafft',help:'noch mal üben',repeat:'noch mal üben'};
    const attempts=[];
@@ -976,6 +1008,7 @@ function parents(){
 open('home');
 </script>
 </html>
+
 
 
 

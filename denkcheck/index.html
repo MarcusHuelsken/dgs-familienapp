@@ -208,6 +208,7 @@ function puzzlePhotoSettings(){
 }
 
 const activities=[
+ {label:'⭐ Mats’ Dino-Sprung',hint:'Springen, Sterne sammeln und das Nest finden',href:'./dino-sprung.html'},
  {label:'🦕 Denkcheck',hint:'Denkaufgaben und Dino-Mission',view:'check'},
  {label:'📚 Lernwörter',hint:'Wörter in Zehnergruppen üben',view:'words'},
  {label:'🧩 Mein Puzzle',hint:'Gesammelte Teile einsetzen',view:'puzzle'}
@@ -812,7 +813,7 @@ function render(){
   title('Was möchtest du machen?');
   const tiles=el('div','',panel,'tiles');
   for(const activity of activities){
-   const b=button('',()=>open(activity.view),tiles,'tile');
+   const b=button('',()=>activity.href?window.location.assign(activity.href):open(activity.view),tiles,'tile');
    el('span',activity.label,b);
    el('small',activity.hint,b);
   }

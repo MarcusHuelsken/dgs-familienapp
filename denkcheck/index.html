@@ -208,7 +208,6 @@ function puzzlePhotoSettings(){
 }
 
 const activities=[
- {label:'⭐ Mats’ Dino-Sprung',hint:'Springen, Sterne sammeln und das Nest finden',href:'./dino-sprung.html'},
  {label:'🦕 Denkcheck',hint:'Denkaufgaben und Dino-Mission',view:'check'},
  {label:'📚 Lernwörter',hint:'Wörter in Zehnergruppen üben',view:'words'},
  {label:'🧩 Mein Puzzle',hint:'Gesammelte Teile einsetzen',view:'puzzle'}
@@ -252,6 +251,9 @@ function chooseWordMode(){
   }
   tile.disabled=!available.length;
  }
+ const game=button('',()=>window.location.assign('./dino-sprung.html?gruppe='+groupIndex),tiles,'tile');
+ el('span','🎮 Mats’ Buchstabenlauf',game);
+ el('small','Sammle die Buchstaben und lauf zu Sarah',game);
  el('small','Grün: selbst geschafft · Rosa: noch mal üben · Grau: offen');
  el('small','Für alle fünf Lückentext-Teile braucht jedes der zehn Wörter einen Lückensatz.');
  const nav=el('nav','');
@@ -813,7 +815,7 @@ function render(){
   title('Was möchtest du machen?');
   const tiles=el('div','',panel,'tiles');
   for(const activity of activities){
-   const b=button('',()=>activity.href?window.location.assign(activity.href):open(activity.view),tiles,'tile');
+   const b=button('',()=>open(activity.view),tiles,'tile');
    el('span',activity.label,b);
    el('small',activity.hint,b);
   }
@@ -1006,9 +1008,15 @@ function parents(){
  button('Zusammenfassung markieren',()=>{report.focus();report.select();report.setSelectionRange(0,report.value.length);});
  button('Zum Denkcheck',()=>open('check'),el('nav',''),'primary');
 }
-open('home');
+const returnGroup=new URLSearchParams(location.search).get('wortgruppe');
+if(returnGroup!==null&&/^\d+$/.test(returnGroup)&&data.groups[Number(returnGroup)]){
+ groupIndex=Number(returnGroup);
+ open('wordModes');
+ history.replaceState(null,'',location.pathname);
+}else open('home');
 </script>
 </html>
+
 
 
 

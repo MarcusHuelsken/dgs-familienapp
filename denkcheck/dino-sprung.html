@@ -3,42 +3,70 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mats’ Dino-Sprung</title>
+<title>Mats’ Buchstabenlauf</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f0f7ea;color:#183b32;font:16px system-ui}
 main{max-width:760px;margin:auto;padding:16px}a{color:inherit}h1{margin:.5em 0}
 canvas{display:block;width:100%;height:auto;border-radius:16px;background:#aee2f4}
-.controls{display:flex;gap:8px;margin-top:12px}
+[hidden]{display:none!important}.controls{display:flex;gap:8px;margin-top:12px}
 button{font:inherit;font-weight:bold;color:inherit;background:#fff;border:2px solid #679684;border-radius:12px;min-height:54px;padding:8px 14px;cursor:pointer}
 .controls button{touch-action:none;user-select:none;min-width:60px}.controls button:last-child{margin-left:auto;background:#ffe8a4}
-.status{min-height:1.6em}
+.status{min-height:1.6em}#letters{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0}#letters span{min-width:1.8em;padding:3px;text-align:center;border-radius:6px;background:#d7e9df;font-weight:bold}
 </style>
 </head>
 <body><main>
-<a href="./">← LernApp</a>
-<h1>Mats’ Dino-Sprung</h1>
-<p>Sammle sechs Sterne und lauf zum Dino-Nest.</p>
-<canvas id="world" width="640" height="320" aria-label="Dino-Park mit Plattformen und Sammelsternen"></canvas>
+<a id="return" href="./">← LernApp</a>
+<h1>Mats’ Buchstabenlauf</h1>
+<p id="prompt">Sammle die Buchstaben in der richtigen Reihenfolge und lauf zu Sarah.</p>
+<p id="target"></p><div id="letters" aria-live="polite"></div>
+<canvas id="world" width="640" height="320" aria-label="Park mit Plattformen und Buchstaben"></canvas>
 <div class="controls">
 <button id="left" aria-label="Nach links">←</button><button id="right" aria-label="Nach rechts">→</button><button id="jump">↑ Springen</button>
 </div>
-<p class="status" id="status" role="status">0 von 6 Sternen</p>
-<button id="restart">Neu starten</button>
+<p class="status" id="status" role="status"></p>
+<button id="restart">Neu starten</button> <button id="next" hidden>Nächstes Wort</button>
 <p>Mit Pfeiltasten laufen. Mit Leertaste oder ↑ springen.</p>
 </main>
 <script>
 'use strict';
 const canvas=document.querySelector('#world'), ctx=canvas.getContext('2d');
 const status=document.querySelector('#status');
-const width=640, height=320, end=1340;
-const ground={x:0,y:280,w:1400,h:40};
-const platforms=[ground,{x:145,y:228,w:105,h:14},{x:295,y:184,w:100,h:14},{x:458,y:225,w:104,h:14},{x:635,y:212,w:110,h:14},{x:809,y:176,w:108,h:14},{x:995,y:220,w:120,h:14}];
-const stars=platforms.slice(1).map(p=>({x:p.x+p.w/2,y:p.y-20,taken:false}));
+const width=640,height=320;
+const index=new URLSearchParams(location.search).get('gruppe');
+const next=document.querySelector('#next'), restart=document.querySelector('#restart');
+const target=document.querySelector('#target'), letters=document.querySelector('#letters');
+let words=[];
+try{
+ if(index!==null&&/^\d+$/.test(index)){
+  const group=JSON.parse(localStorage.getItem('mats-denkcheck-v1'))?.groups?.[Number(index)];
+  words=group?.words||[];
+  if(words.length)document.querySelector('#return').href='./?wortgruppe='+index;
+ }
+}catch{}
 const held=new Set();
 let x,y,vy,onGround,jumpQueued,won,count,previous,accumulator;
+let wordIndex=0, spelling=[], tiles=[], platforms=[], end=0;
 function reset(){
- x=36;y=ground.y-30;vy=0;onGround=true;jumpQueued=false;won=false;count=0;
- held.clear();stars.forEach(s=>s.taken=false);status.textContent='0 von 6 Sternen';
+ spelling=Array.from(words[wordIndex].normalize('NFC'));
+ const order=[...spelling];
+ if(order.length>2)[order[1],order[2]]=[order[2],order[1]];
+ end=order.length*145+105;
+ const ground={x:0,y:280,w:end+90,h:40};
+ platforms=[ground,...order.map((_,i)=>({x:105+i*145,y:i%2?181:222,w:96,h:14}))];
+ tiles=order.map((letter,i)=>({letter,x:platforms[i+1].x+48,y:platforms[i+1].y-21,taken:false}));
+ x=36;y=250;vy=0;onGround=true;jumpQueued=false;won=false;count=0;
+ held.clear();
+ next.hidden=true;
+ target.textContent='Wort '+(wordIndex+1)+' von '+words.length+' · '+words[wordIndex];
+ status.textContent='Sammle zuerst: '+spelling[0];
+ updateLetters();
+}
+function updateLetters(){
+ letters.replaceChildren(...spelling.map((letter,i)=>{
+  const slot=document.createElement('span');
+  slot.textContent=i<count?letter:'_';
+  return slot;
+ }));
 }
 function press(action){
  if(action==='jump'){if(onGround)jumpQueued=true;}
@@ -58,7 +86,8 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>held.delete(keys[e.code]));
 window.addEventListener('blur',()=>{held.clear();jumpQueued=false;});
-document.querySelector('#restart').onclick=reset;
+restart.onclick=reset;
+next.onclick=()=>{wordIndex++;reset();};
 function step(){
  if(won)return;
  const direction=Number(held.has('right'))-Number(held.has('left'));
@@ -72,20 +101,27 @@ function step(){
    .reduce((top,p)=>Math.min(top,p.y),Infinity);
   if(Number.isFinite(landing)){y=landing-30;vy=0;onGround=true;}
  }
- for(const s of stars){
-  if(!s.taken&&Math.abs(x+13-s.x)<23&&Math.abs(y+15-s.y)<25){
-   s.taken=true;count++;status.textContent=count+' von 6 Sternen';
+ for(const tile of tiles){
+  if(tile.taken||Math.abs(x+13-tile.x)>=22||Math.abs(y+15-tile.y)>=22)continue;
+  if(tile.letter===spelling[count]){
+   tile.taken=true;
+   count++;
+   updateLetters();
+   status.textContent=count===spelling.length?'Das Wort ist komplett! Lauf zu Sarah.':'Jetzt kommt: '+spelling[count];
   }
  }
- if(x>1280){
-  if(count===stars.length){won=true;status.textContent='Geschafft! Alle Sterne sind im Nest.';}
-  else status.textContent=count+' von 6 Sternen · Im Park fehlen noch Sterne.';
+ if(x>=end-55){
+  if(count===spelling.length){
+   won=true;
+   next.hidden=wordIndex+1>=words.length;
+   status.textContent=next.hidden?'Geschafft! Du hast alle Wörter zu Sarah gebracht.':'Geschafft! Du hast das Wort zu Sarah gebracht.';
+  }else status.textContent='Sarah wartet hier. Es fehlt noch: '+spelling[count];
  }
 }
 function rect(color,x,y,w,h){ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
 function oval(color,x,y,rx,ry){ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill();}
 function draw(){
- const camera=Math.max(0,Math.min(760,x-180));
+ const camera=Math.max(0,Math.min(Math.max(0,end+90-width),x-180));
  rect('#aee2f4',0,0,width,height);
  oval('#fff1aa',540,57,32,32);
  for(let i=0;i<5;i++){
@@ -97,17 +133,25 @@ function draw(){
   rect('#78604e',p.x,p.y,p.w,p.h);
   rect('#4b9974',p.x,p.y,p.w,6);
  }
- ctx.font='25px system-ui';ctx.textAlign='center';
- for(const s of stars)if(!s.taken)ctx.fillText('⭐',s.x,s.y+8);
- oval('#967658',1300,276,24,7);
- oval('#fff0bc',1297,267,7,10);
- oval('#ffe0a2',1308,268,7,9);
- oval('#296858',x+6,y+21,10,5);
- oval('#318165',x+12,y+20,11,9);
- oval('#439d77',x+20,y+10,10,9);
- oval('#14382c',x+24,y+8,2,2);
- rect('#296858',x+8,y+24,5,6);
- rect('#296858',x+17,y+24,5,6);
+ ctx.font='bold 22px system-ui';ctx.textAlign='center';
+ for(const tile of tiles){
+  if(tile.taken)continue;
+  rect('#ffe5a0',tile.x-15,tile.y-16,30,30);
+  ctx.fillStyle='#25382a';ctx.fillText(tile.letter,tile.x,tile.y+7);
+ }
+ const sarah=end-32;
+ oval('#704b35',sarah,238,12,16);
+ oval('#f5bf98',sarah,237,8,9);
+ rect('#a04878',sarah-10,248,20,20);
+ rect('#534567',sarah-8,267,6,13);
+ rect('#534567',sarah+2,267,6,13);
+ ctx.fillStyle='#183b32';ctx.font='bold 15px system-ui';ctx.fillText('Sarah',sarah,211);
+ oval('#77543d',x+13,y+7,9,8);
+ oval('#f3bf98',x+14,y+9,7,7);
+ rect('#287a98',x+5,y+16,16,8);
+ rect('#314765',x+6,y+23,6,7);
+ rect('#314765',x+15,y+23,6,7);
+ oval('#272726',x+17,y+8,1.3,1.3);
  ctx.restore();
 }
 function frame(now){
@@ -116,6 +160,11 @@ function frame(now){
  while(accumulator>=1000/60){step();accumulator-=1000/60;}
  draw();requestAnimationFrame(frame);
 }
-reset();requestAnimationFrame(frame);
+if(words.length){reset();requestAnimationFrame(frame);}
+else{
+ status.textContent='Öffne das Spiel über eine Wortgruppe in der LernApp.';
+ restart.hidden=true;canvas.hidden=true;document.querySelector('.controls').hidden=true;
+}
 </script>
 </body></html>
+

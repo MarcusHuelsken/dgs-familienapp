@@ -17,7 +17,7 @@ button{font:inherit;font-weight:bold;color:inherit;background:#fff;border:2px so
 <body><main>
 <a id="return" href="./">← LernApp</a>
 <h1>Mats’ Buchstabenlauf</h1>
-<p id="prompt">Sammle die Buchstaben in der richtigen Reihenfolge und lauf zu Sarah.</p>
+<p id="prompt">Sammle die Buchstaben in der richtigen Reihenfolge und bring das Eis zu Prinzessin Lia.</p>
 <p id="target"></p><div id="letters" aria-live="polite"></div>
 <canvas id="world" width="640" height="320" aria-label="Park mit Plattformen und Buchstaben"></canvas>
 <div class="controls">
@@ -46,14 +46,24 @@ try{
 const held=new Set();
 let x,y,vy,onGround,jumpQueued,won,count,previous,accumulator;
 let wordIndex=0, spelling=[], tiles=[], platforms=[], end=0;
+let facing=1;
+let dragonX=90, dragonDirection=1, shotTimer=0, fireballs=[], ice='locked', invincible=0;
+function cameraOffset(){
+ return Math.max(0,Math.min(Math.max(0,end+90-width),x-180));
+}
 function reset(){
  spelling=Array.from(words[wordIndex].normalize('NFC'));
  const order=[...spelling];
- if(order.length>2)[order[1],order[2]]=[order[2],order[1]];
+ for(let i=order.length-1;i>0;i--){
+  const j=Math.floor(Math.random()*(i+1));
+  [order[i],order[j]]=[order[j],order[i]];
+ }
+ dragonX=90;dragonDirection=1;shotTimer=100;fireballs=[];ice='locked';invincible=0;
  end=order.length*145+105;
  const ground={x:0,y:280,w:end+90,h:40};
  platforms=[ground,...order.map((_,i)=>({x:105+i*145,y:i%2?181:222,w:96,h:14}))];
  tiles=order.map((letter,i)=>({letter,x:platforms[i+1].x+48,y:platforms[i+1].y-21,taken:false}));
+ facing=1;
  x=36;y=250;vy=0;onGround=true;jumpQueued=false;won=false;count=0;
  held.clear();
  next.hidden=true;
@@ -91,6 +101,7 @@ next.onclick=()=>{wordIndex++;reset();};
 function step(){
  if(won)return;
  const direction=Number(held.has('right'))-Number(held.has('left'));
+ if(onGround&&direction)facing=direction;
  x=Math.max(0,Math.min(end,x+direction*4.4));
  if(jumpQueued&&onGround)vy=-12;
  jumpQueued=false;
@@ -107,21 +118,47 @@ function step(){
    tile.taken=true;
    count++;
    updateLetters();
-   status.textContent=count===spelling.length?'Das Wort ist komplett! Lauf zu Sarah.':'Jetzt kommt: '+spelling[count];
+   if(count===spelling.length){
+    ice='waiting';
+    status.textContent='Das Eis ist da! Hol es und bring es zu Prinzessin Lia.';
+   }else status.textContent='Jetzt kommt: '+spelling[count];
   }
  }
- if(x>=end-55){
-  if(count===spelling.length){
-   won=true;
-   next.hidden=wordIndex+1>=words.length;
-   status.textContent=next.hidden?'Geschafft! Du hast alle Wörter zu Sarah gebracht.':'Geschafft! Du hast das Wort zu Sarah gebracht.';
-  }else status.textContent='Sarah wartet hier. Es fehlt noch: '+spelling[count];
+ if(ice==='waiting'&&Math.abs(x+13-(end-112))<22&&y+30>247){
+  ice='carried';
+  status.textContent='Du hast das Eis! Bring es zu Prinzessin Lia.';
  }
+ if(ice==='carried'&&Math.abs(x+13-(end-32))<23&&y+30>244){
+  won=true;
+  next.hidden=wordIndex+1>=words.length;
+  status.textContent=next.hidden?'Geschafft! Prinzessin Lia hat ihr Eis.':'Lia hat ihr Eis! Bereit fürs nächste Wort?';
+  return;
+ }
+ updateDragon();
+}
+function updateDragon(){
+ dragonX+=dragonDirection*2.7;
+ if(dragonX>=570||dragonX<=70)dragonDirection*=-1;
+ if(--shotTimer<=0){
+  fireballs.push({x:cameraOffset()+dragonX,y:67,vx:dragonDirection*2.1});
+  shotTimer=105;
+ }
+ if(invincible>0)invincible--;
+ for(const ball of fireballs){
+  ball.x+=ball.vx;
+  ball.y+=2.65;
+  if(!invincible&&Math.abs(ball.x-(x+13))<17&&Math.abs(ball.y-(y+15))<20){
+   x=Math.max(0,x-45);y=250;vy=0;onGround=true;
+   invincible=75;ball.y=height;
+   status.textContent='Huch! Weiter geht’s. Deine Buchstaben und dein Eis bleiben bei dir.';
+  }
+ }
+ fireballs=fireballs.filter(ball=>ball.y<height-34);
 }
 function rect(color,x,y,w,h){ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
 function oval(color,x,y,rx,ry){ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill();}
 function draw(){
- const camera=Math.max(0,Math.min(Math.max(0,end+90-width),x-180));
+ const camera=cameraOffset();
  rect('#aee2f4',0,0,width,height);
  oval('#fff1aa',540,57,32,32);
  for(let i=0;i<5;i++){
@@ -139,20 +176,42 @@ function draw(){
   rect('#ffe5a0',tile.x-15,tile.y-16,30,30);
   ctx.fillStyle='#25382a';ctx.fillText(tile.letter,tile.x,tile.y+7);
  }
- const sarah=end-32;
- oval('#704b35',sarah,238,12,16);
- oval('#f5bf98',sarah,237,8,9);
- rect('#a04878',sarah-10,248,20,20);
- rect('#534567',sarah-8,267,6,13);
- rect('#534567',sarah+2,267,6,13);
- ctx.fillStyle='#183b32';ctx.font='bold 15px system-ui';ctx.fillText('Sarah',sarah,211);
- oval('#77543d',x+13,y+7,9,8);
- oval('#f3bf98',x+14,y+9,7,7);
- rect('#287a98',x+5,y+16,16,8);
- rect('#314765',x+6,y+23,6,7);
- rect('#314765',x+15,y+23,6,7);
- oval('#272726',x+17,y+8,1.3,1.3);
+ const lia=end-32;
+ oval('#704b35',lia,239,12,16);
+ oval('#f5bf98',lia,238,8,9);
+ rect('#eab23e',lia-8,226,16,5);
+ for(const offset of [-7,0,7])rect('#eab23e',lia+offset-1,222,3,7);
+ oval('#a04878',lia,264,14,14);
+ ctx.fillStyle='#183b32';ctx.font='bold 14px system-ui';ctx.fillText('Prinzessin Lia',lia,211);
+ if(ice==='waiting')drawIce(end-112,257);
+ if(ice==='carried')drawIce(won?lia-19:x+30,won?249:y+13);
+ oval('#526677',x+13,y+8,10,9);
+ rect('#bac8d1',x+6,y+5,16,6);
+ rect('#314765',x+7,y+8,13,3);
+ rect('#8fa9bb',x+5,y+16,16,8);
+ rect('#526677',x+6,y+23,6,7);
+ rect('#526677',x+15,y+23,6,7);
+ const look=onGround?facing:-1;
+ oval('#387c9b',x+13+look*8,y+20,5,7);
+ rect('#283c4c',x+13+look*6-1,y+8,3,3);
+ for(const ball of fireballs){
+  oval('#ba4626',ball.x-ball.vx*2,ball.y-4,9,6);
+  oval('#ee772a',ball.x,ball.y,7,7);
+  oval('#ffd35f',ball.x,ball.y,3,4);
+ }
  ctx.restore();
+ oval('#347854',dragonX,49,22,10);
+ oval('#4b9b66',dragonX+dragonDirection*19,46,11,8);
+ oval('#183b32',dragonX+dragonDirection*23,44,2,2);
+ const wingHeight=11+Math.sin(shotTimer*.3)*5;
+ oval('#206555',dragonX-7,37,12,wingHeight);
+ oval('#347854',dragonX-dragonDirection*22,53,13,4);
+}
+function drawIce(cx,cy){
+ ctx.fillStyle='#b87342';
+ ctx.beginPath();ctx.moveTo(cx-7,cy);ctx.lineTo(cx+7,cy);ctx.lineTo(cx,cy+16);ctx.closePath();ctx.fill();
+ oval('#ee8da9',cx,cy-4,8,8);
+
 }
 function frame(now){
  if(previous===undefined){previous=now;accumulator=0;}
@@ -167,4 +226,6 @@ else{
 }
 </script>
 </body></html>
+
+
 

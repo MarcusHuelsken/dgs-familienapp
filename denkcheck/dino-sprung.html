@@ -7,10 +7,10 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f0f7ea;color:#183b32;font:16px system-ui}
 main{max-width:760px;margin:auto;padding:16px}a{color:inherit}h1{margin:.5em 0}
-canvas{display:block;width:100%;height:auto;border-radius:16px;background:#aee2f4}
-[hidden]{display:none!important}.controls{display:flex;gap:8px;margin-top:12px}
+canvas{display:block;width:100%;height:auto;border-radius:16px;background:#aee2f4;touch-action:none}
+[hidden]{display:none!important}.controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
 button{font:inherit;font-weight:bold;color:inherit;background:#fff;border:2px solid #679684;border-radius:12px;min-height:54px;padding:8px 14px;cursor:pointer}
-.controls button{touch-action:none;user-select:none;min-width:60px}.controls button:last-child{margin-left:auto;background:#ffe8a4}
+.controls button{touch-action:none;user-select:none;min-height:clamp(72px,15vw,108px);font-size:clamp(34px,8vw,52px);line-height:1;background:#e1f1e7}.controls button:active{background:#b4d7c3}
 .status{min-height:1.6em}#letters{display:flex;flex-wrap:wrap;gap:4px;margin:10px 0}#letters span{min-width:1.8em;padding:3px;text-align:center;border-radius:6px;background:#d7e9df;font-weight:bold}
 </style>
 </head>
@@ -21,11 +21,11 @@ button{font:inherit;font-weight:bold;color:inherit;background:#fff;border:2px so
 <p id="target"></p><div id="letters" aria-live="polite"></div>
 <canvas id="world" width="640" height="320" aria-label="Park mit Plattformen und Buchstaben"></canvas>
 <div class="controls">
-<button id="left" aria-label="Nach links">←</button><button id="right" aria-label="Nach rechts">→</button><button id="jump">↑ Springen</button>
+<button id="left" aria-label="Nach links">←</button><button id="right" aria-label="Nach rechts">→</button>
 </div>
 <p class="status" id="status" role="status"></p>
 <button id="restart">Neu starten</button> <button id="next" hidden>Nächstes Wort</button>
-<p>Mit Pfeiltasten laufen. Mit Leertaste oder ↑ springen.</p>
+<p>Halte ← oder → zum Laufen. Tippe mit einem zweiten Finger aufs Spielfeld, um gleichzeitig zu springen. Am Rechner geht das auch mit den Pfeiltasten und der Leertaste.</p>
 </main>
 <script>
 'use strict';
@@ -82,11 +82,19 @@ function press(action){
  if(action==='jump'){if(onGround)jumpQueued=true;}
  else held.add(action);
 }
-for(const action of ['left','right','jump']){
+canvas.addEventListener('pointerdown',e=>{
+ if(e.button!==0)return;
+ e.preventDefault();
+ press('jump');
+});
+for(const action of ['left','right']){
  const b=document.getElementById(action);
- b.addEventListener('pointerdown',e=>{b.setPointerCapture(e.pointerId);press(action);});
+ b.addEventListener('pointerdown',e=>{
+  if(e.button!==0)return;
+  b.setPointerCapture(e.pointerId);
+  press(action);
+ });
  for(const type of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(type,()=>held.delete(action));
- b.addEventListener('click',e=>{if(e.detail===0&&action==='jump')press(action);});
 }
 const keys={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',Space:'jump'};
 window.addEventListener('keydown',e=>{
@@ -226,6 +234,7 @@ else{
 }
 </script>
 </body></html>
+
 
 
 

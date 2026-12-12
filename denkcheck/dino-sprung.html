@@ -46,6 +46,7 @@ try{
 const held=new Set();
 let x,y,vy,onGround,jumpQueued,won,count,previous,accumulator;
 let wordIndex=0, spelling=[], tiles=[], platforms=[], end=0;
+let facing=1;
 let dragonX=90, dragonDirection=1, shotTimer=0, fireballs=[], ice='locked', invincible=0;
 function cameraOffset(){
  return Math.max(0,Math.min(Math.max(0,end+90-width),x-180));
@@ -62,6 +63,7 @@ function reset(){
  const ground={x:0,y:280,w:end+90,h:40};
  platforms=[ground,...order.map((_,i)=>({x:105+i*145,y:i%2?181:222,w:96,h:14}))];
  tiles=order.map((letter,i)=>({letter,x:platforms[i+1].x+48,y:platforms[i+1].y-21,taken:false}));
+ facing=1;
  x=36;y=250;vy=0;onGround=true;jumpQueued=false;won=false;count=0;
  held.clear();
  next.hidden=true;
@@ -99,6 +101,7 @@ next.onclick=()=>{wordIndex++;reset();};
 function step(){
  if(won)return;
  const direction=Number(held.has('right'))-Number(held.has('left'));
+ if(onGround&&direction)facing=direction;
  x=Math.max(0,Math.min(end,x+direction*4.4));
  if(jumpQueued&&onGround)vy=-12;
  jumpQueued=false;
@@ -188,7 +191,9 @@ function draw(){
  rect('#8fa9bb',x+5,y+16,16,8);
  rect('#526677',x+6,y+23,6,7);
  rect('#526677',x+15,y+23,6,7);
- oval('#387c9b',x+5,y+20,5,7);
+ const look=onGround?facing:-1;
+ oval('#387c9b',x+13+look*8,y+20,5,7);
+ rect('#283c4c',x+13+look*6-1,y+8,3,3);
  for(const ball of fireballs){
   oval('#ba4626',ball.x-ball.vx*2,ball.y-4,9,6);
   oval('#ee772a',ball.x,ball.y,7,7);
@@ -221,5 +226,6 @@ else{
 }
 </script>
 </body></html>
+
 
 
